@@ -42,17 +42,9 @@ class CustomerPortalController extends Controller
             ->latest('cycle_number')
             ->get();
 
-        $qr = DB::table('customer_qr_tokens')
-            ->where('business_id', $customer->business_id)
-            ->where('customer_id', $customer->id)
-            ->whereNull('revoked_at')
-            ->latest('id')
-            ->first();
-
         return response()->json([
             'business' => $business->only(['name', 'slug']),
             'customer' => $customer->only(['id', 'name', 'phone', 'email']),
-            'qr_payload' => $qr ? 'HC1:' . $this->plainQrUnavailable() : null,
             'cycles' => $cycles,
             'purchases' => Purchase::with('branch:id,name', 'program:id,name')
                 ->where('business_id', $customer->business_id)
@@ -66,11 +58,6 @@ class CustomerPortalController extends Controller
             'rewards' => Reward::where('business_id', $customer->business_id)
                 ->where('is_active', true)->get(),
         ]);
-    }
-
-    private function plainQrUnavailable(): string
-    {
-        return '';
     }
 
     public function logout(Request $request): JsonResponse
