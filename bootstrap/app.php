@@ -15,7 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'active' => App\Http\Middleware\EnsureActiveUser::class,
             'business' => App\Http\Middleware\EnsureBusinessAccess::class,
             'superadmin' => App\Http\Middleware\EnsureSuperAdmin::class,
-            'customer.session' => App\\Http\\Middleware\\EnsureCustomerSession::class,
+            'customer.session' => App\Http\Middleware\EnsureCustomerSession::class,
             'business.role' => App\Http\Middleware\EnsureBusinessRole::class,
         ]);
     })
