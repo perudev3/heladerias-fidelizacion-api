@@ -136,7 +136,7 @@ class LoyaltyController extends Controller
         return DB::transaction(function()use($r,$d){
             $customer=Customer::where('business_id',$this->businessId())->lockForUpdate()->findOrFail($d['customer_id']);
             $reward=Reward::where('business_id',$this->businessId())->where('is_active',true)->lockForUpdate()->findOrFail($d['reward_id']);
-            $cycle=LoyaltyCycle::where('business_id',$this->businessId())->where('customer_id',$customer->id)->where('program_id',$reward->program_id)->where('status','active')->lockForUpdate()->firstOrFail();
+            $cycle=LoyaltyCycle::where('business_id',$this->businessId())->where('customer_id',$customer->id)->where('program_id',$reward->program_id)->whereIn('status',['active','completed'])->latest('id')->lockForUpdate()->firstOrFail();
             abort_if($cycle->stamps<$reward->stamp_cost,422,'El cliente no tiene sellos suficientes.');
             abort_if($reward->stock!==null && $reward->stock<1,409,'Recompensa sin stock.');
             $cycle->decrement('stamps',$reward->stamp_cost);
