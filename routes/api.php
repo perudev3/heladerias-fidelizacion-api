@@ -27,12 +27,12 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/businesses/{business}',function(Request $r,Business $business){$d=$r->validate(['name'=>'sometimes|string|max:150','email'=>'nullable|email','phone'=>'nullable|string|max:30','status'=>['sometimes',\Illuminate\Validation\Rule::in(['active','inactive'])]]);$business->update($d);return response()->json($business);});
         });
         Route::middleware('business')->prefix('business')->group(function(){
-            Route::get('/dashboard',[LoyaltyController::class,'dashboard']);
+            Route::get('/dashboard',[LoyaltyController::class,'dashboard']);\n            Route::get('/profile',[LoyaltyController::class,'businessProfile']);Route::patch('/profile',[LoyaltyController::class,'updateBusinessProfile']);
             Route::get('/programs',[LoyaltyController::class,'programs']);Route::post('/programs',[LoyaltyController::class,'saveProgram']);Route::put('/programs/{id}',[LoyaltyController::class,'saveProgram']);
             Route::get('/branches',[LoyaltyController::class,'branches']);Route::post('/branches',[LoyaltyController::class,'saveBranch']);Route::put('/branches/{id}',[LoyaltyController::class,'saveBranch']);
             Route::get('/customers',[LoyaltyController::class,'customers']);Route::post('/customers',[LoyaltyController::class,'createCustomer']);Route::get('/customers/{id}',[LoyaltyController::class,'customerDetail']);Route::put('/customers/{id}',[LoyaltyController::class,'updateCustomer']);Route::post('/customers/{id}/qr',[LoyaltyController::class,'issueQr']);Route::get('/customers/{id}/cycles',[LoyaltyController::class,'customerCycles']);Route::post('/customers/{id}/cycles/activate',[LoyaltyController::class,'activateCycle']);
             Route::post('/qr/scan',[LoyaltyController::class,'scanQr']);
-            Route::get('/purchases',[LoyaltyController::class,'purchases']);Route::post('/purchases',[LoyaltyController::class,'createPurchase']);
+            Route::get('/purchases',[LoyaltyController::class,'purchases']);Route::post('/purchases',[LoyaltyController::class,'createPurchase']);Route::post('/purchases/{id}/reverse',[LoyaltyController::class,'reversePurchase']);Route::post('/cycles/{id}/adjust',[LoyaltyController::class,'adjustCycle']);
             Route::get('/rewards',[LoyaltyController::class,'rewards']);Route::post('/rewards',[LoyaltyController::class,'saveReward']);Route::put('/rewards/{id}',[LoyaltyController::class,'saveReward']);Route::post('/redemptions',[LoyaltyController::class,'redeem']);Route::get('/redemptions',[LoyaltyController::class,'redemptions']);
             Route::get('/staff',[LoyaltyController::class,'staff']);Route::post('/staff',[LoyaltyController::class,'createStaff']);Route::get('/audit',[LoyaltyController::class,'auditLogs']);
         });

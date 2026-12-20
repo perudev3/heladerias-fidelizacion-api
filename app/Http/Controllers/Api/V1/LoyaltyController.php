@@ -156,5 +156,54 @@ class LoyaltyController extends Controller
         $u->businesses()->attach($this->businessId(),['role'=>$d['role'],'status'=>'active']);
         $this->audit($r,'staff.created',$u,[],['name'=>$u->name,'role'=>$u->role]);return response()->json($u->only('id','name','email','phone','role','status'),201);
     }
-    public function auditLogs(): JsonResponse {return response()->json(DB::table('audit_logs')->where('business_id',$this->businessId())->latest()->paginate(50));}
+
+    public function businessProfile(): JsonResponse
+    {
+        return response()->json(Business::with('branches')->findOrFail($this->businessId()));
+    }
+
+    public function updateBusinessProfile(Request $r): JsonResponse
+    {
+        $business=Business::findOrFail($this->businessId());
+        $data=$r->validate(['name'=>'sometimes|required|string|max:150','legal_name'=>'nullable|string|max:190','tax_id'=>'nullable|string|max:30','email'=>'nullable|email|max:190','phone'=>'nullable|string|max:30']);
+        $before=$business->only(array_keys($data));$business->fill($data)->save();
+        $this->audit($r,'business.profile_updated',$business,$before,$data);
+        return response()->json($business);
+    }
+
+    public function adjustCycle(Request $r,int $id): JsonResponse
+    {
+        $d=$r->validate(['stamps_delta'=>'required|integer|not_in:0','reason'=>'required|string|max:255']);
+        return DB::transaction(function()use($r,$id,$d){
+            $cycle=LoyaltyCycle::where('business_id',$this->businessId())->lockForUpdate()->findOrFail($id);
+            abort_if($cycle->stamps+$d['stamps_delta']<0,422,'El ajuste dejaría el saldo de sellos en negativo.');
+            $cycle->increment('stamps',$d['stamps_delta']);
+            LoyaltyMovement::create(['business_id'=>$this->businessId(),'customer_id'=>$cycle->customer_id,'cycle_id'=>$cycle->id,'user_id'=>$r->user()->id,'type'=>'manual_adjustment','stamps_delta'=>$d['stamps_delta'],'description'=>$d['reason']]);
+            $this->audit($r,'cycle.adjusted',$cycle,[],['stamps_delta'=>$d['stamps_delta'],'reason'=>$d['reason']]);
+            return response()->json($cycle->fresh());
+        },3);
+    }
+
+    public function reversePurchase(Request $r,int $id): JsonResponse
+    {
+        $d=$r->validate(['reason'=>'required|string|max:255']);
+        return DB::transaction(function()use($r,$id,$d){
+            $purchase=Purchase::where('business_id',$this->businessId())->lockForUpdate()->findOrFail($id);
+            abort_unless($purchase->status==='confirmed',409,'La compra ya fue anulada o no se puede revertir.');
+            $cycle=LoyaltyCycle::where('business_id',$this->businessId())->where('customer_id',$purchase->customer_id)->where('program_id',$purchase->program_id)->where('cycle_number',function($q)use($purchase){$q->selectRaw('MAX(cycle_number)')->from('loyalty_cycles')->where('customer_id',$purchase->customer_id)->where('program_id',$purchase->program_id);})->lockForUpdate()->first();
+            abort_unless($cycle,409,'No se encontró el ciclo original.');
+            $last=LoyaltyMovement::where('cycle_id',$cycle->id)->latest('id')->first();
+            abort_unless($last && $last->type==='purchase_earned' && $last->purchase_id===$purchase->id,409,'Solo se puede revertir la última operación del ciclo si no existen movimientos posteriores.');
+            $calculation=$purchase->details['calculation']??[];
+            $before=(float)($calculation['remainder_before']??0);
+            abort_if($cycle->stamps<$purchase->stamps_awarded,409,'Los sellos de esta compra ya fueron utilizados; no se puede revertir automáticamente.');
+            $cycle->stamps-=$purchase->stamps_awarded;$cycle->remainder_amount=$before;
+            if($cycle->status==='completed' && $cycle->stamps < $cycle->program()->value('stamps_per_reward')){$cycle->status='active';$cycle->completed_at=null;}
+            $cycle->save();$purchase->update(['status'=>'reversed']);
+            LoyaltyMovement::create(['business_id'=>$this->businessId(),'customer_id'=>$purchase->customer_id,'cycle_id'=>$cycle->id,'purchase_id'=>$purchase->id,'user_id'=>$r->user()->id,'type'=>'purchase_reversed','stamps_delta'=>-$purchase->stamps_awarded,'amount_delta'=>-$purchase->eligible_amount,'description'=>$d['reason'],'metadata'=>['reverses_purchase_id'=>$purchase->id]]);
+            $this->audit($r,'purchase.reversed',$purchase,[],['reason'=>$d['reason']]);
+            return response()->json(['purchase'=>$purchase->fresh(),'cycle'=>$cycle]);
+        },3);
+    }
+\n    public function auditLogs(): JsonResponse {return response()->json(DB::table('audit_logs')->where('business_id',$this->businessId())->latest()->paginate(50));}
 }
