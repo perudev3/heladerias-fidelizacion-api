@@ -27,6 +27,7 @@ class CustomerOtpController extends Controller {
    if(!Hash::check($d['code'],$otp->code_hash)){DB::table('otp_codes')->where('id',$otp->id)->increment('attempts');return response()->json(['message'=>'Código inválido o vencido.'],422);}
    DB::table('otp_codes')->where('id',$otp->id)->update(['consumed_at'=>now(),'updated_at'=>now()]);
    $customer=Customer::firstOrCreate(['business_id'=>$business->id,'phone'=>$d['phone']],['name'=>$d['name']??'Cliente','email'=>$d['email']??null,'status'=>'active','phone_verified_at'=>now()]);
+   abort_unless($customer->status==='active',403,'La cuenta del cliente está inactiva.');
    $customer->forceFill(['phone_verified_at'=>now()])->save();
    DB::table('customer_qr_tokens')->where('business_id',$business->id)->where('customer_id',$customer->id)->whereNull('revoked_at')->update(['revoked_at'=>now(),'updated_at'=>now()]);
    $plain=Str::random(48);
