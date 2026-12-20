@@ -103,7 +103,7 @@ Route::prefix('v1')->group(function (): void {
                     'status' => ['sometimes', Rule::in(['active','inactive'])],
                     'branch_name' => 'sometimes|required|string|max:150',
                     'admin_name' => 'sometimes|required|string|max:150',
-                    'admin_email' => ['sometimes','required','email','max:190',Rule::unique('users','email')->whereNotNull('id')],
+                    'admin_email' => 'sometimes|required|email|max:190',
                     'admin_phone' => 'sometimes|nullable|string|max:30',
                     'admin_password' => 'sometimes|nullable|string|min:8|max:255',
                 ]);
@@ -116,19 +116,34 @@ Route::prefix('v1')->group(function (): void {
                         else $business->branches()->create(['name' => $data['branch_name'], 'code' => 'PRINCIPAL']);
                     }
                     $admin = $business->users()->wherePivot('role', 'business_admin')->first();
-                    if ($admin && (isset($data['admin_name']) || isset($data['admin_email']) || array_key_exists('admin_phone', $data) || !empty($data['admin_password']))) {
-                        $adminData = [];
-                        if (isset($data['admin_name'])) $adminData['name'] = $data['admin_name'];
-                        if (isset($data['admin_email'])) {
-                            validator(['email' => $data['admin_email']], ['email' => ['required','email',Rule::unique('users','email')->ignore($admin->id)]])->validate();
-                            $adminData['email'] = $data['admin_email'];
+                    if (isset($data['admin_name']) || isset($data['admin_email']) || array_key_exists('admin_phone', $data) || !empty($data['admin_password'])) {
+                        if ($admin) {
+                            $adminData = [];
+                            if (isset($data['admin_name'])) $adminData['name'] = $data['admin_name'];
+                            if (isset($data['admin_email'])) {
+                                validator(['email' => $data['admin_email']], ['email' => ['required','email',Rule::unique('users','email')->ignore($admin->id)]])->validate();
+                                $adminData['email'] = $data['admin_email'];
+                            }
+                            if (array_key_exists('admin_phone', $data)) {
+                                validator(['phone' => $data['admin_phone']], ['phone' => ['nullable','string','max:30',Rule::unique('users','phone')->ignore($admin->id)]])->validate();
+                                $adminData['phone'] = $data['admin_phone'];
+                            }
+                            if (!empty($data['admin_password'])) $adminData['password'] = Hash::make($data['admin_password']);
+                            if ($adminData) $admin->update($adminData);
+                        } else {
+                            validator($data, [
+                                'admin_name' => 'required|string|max:150',
+                                'admin_email' => 'required|email|unique:users,email',
+                                'admin_password' => 'required|string|min:8|max:255',
+                                'admin_phone' => 'nullable|string|max:30|unique:users,phone',
+                            ])->validate();
+                            $admin = User::create([
+                                'name' => $data['admin_name'], 'email' => $data['admin_email'],
+                                'phone' => $data['admin_phone'] ?? null, 'password' => Hash::make($data['admin_password']),
+                                'role' => 'business_admin', 'status' => 'active',
+                            ]);
+                            $admin->businesses()->attach($business->id, ['role' => 'business_admin', 'status' => 'active']);
                         }
-                        if (array_key_exists('admin_phone', $data)) {
-                            validator(['phone' => $data['admin_phone']], ['phone' => ['nullable','string','max:30',Rule::unique('users','phone')->ignore($admin->id)]])->validate();
-                            $adminData['phone'] = $data['admin_phone'];
-                        }
-                        if (!empty($data['admin_password'])) $adminData['password'] = Hash::make($data['admin_password']);
-                        if ($adminData) $admin->update($adminData);
                     }
                     return response()->json($business->load(['branches', 'users']));
                 });
