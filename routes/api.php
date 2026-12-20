@@ -9,7 +9,7 @@ use App\Models\Business;
 use App\Models\Branch;
 
 Route::prefix('v1')->group(function (): void {
-    Route::get('/health', HealthController::class);
+    Route::get('/health', HealthController::class);\n    Route::middleware('throttle:auth')->prefix('public/{slug}')->group(function(){ Route::post('/otp/request',[CustomerOtpController::class,'requestCode']); Route::post('/otp/verify',[CustomerOtpController::class,'verifyCode']); });
     Route::middleware('throttle:auth')->post('/auth/login', [AuthController::class, 'login']);
     Route::middleware(['auth:api','active'])->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout']);

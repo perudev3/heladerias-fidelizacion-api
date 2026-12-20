@@ -82,7 +82,7 @@ return new class extends Migration {
             $table->foreignId('user_id')->constrained()->restrictOnDelete();
             $table->string('code',40)->unique(); $table->unsignedInteger('stamps_spent');
             $table->string('status',20)->default('redeemed'); $table->timestamp('redeemed_at');
-            $table->timestamps(); $table->index(['business_id','customer_id']);
+            $table->timestamps(); $table->unique(['cycle_id','reward_id']); $table->index(['business_id','customer_id']);
         });
         Schema::create('otp_codes', function (Blueprint $table): void {
             $table->id(); $table->foreignId('business_id')->constrained()->cascadeOnDelete();
