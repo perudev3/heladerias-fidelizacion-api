@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'active' => App\Http\Middleware\EnsureActiveUser::class,
             'business' => App\Http\Middleware\EnsureBusinessAccess::class,
             'superadmin' => App\Http\Middleware\EnsureSuperAdmin::class,
+            'business.role' => App\Http\Middleware\EnsureBusinessRole::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
