@@ -1,18 +1,18 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\V1;
+namespace App\Http\Controllers\Api\V1;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\Business;
-use App\\Models\\Customer;
-use App\\Models\\LoyaltyCycle;
-use App\\Models\\Purchase;
-use App\\Models\\Redemption;
-use App\\Models\\Reward;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Str;
+use App\Http\Controllers\Controller;
+use App\Models\Business;
+use App\Models\Customer;
+use App\Models\LoyaltyCycle;
+use App\Models\Purchase;
+use App\Models\Redemption;
+use App\Models\Reward;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class CustomerPortalController extends Controller
 {
