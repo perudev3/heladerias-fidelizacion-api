@@ -161,8 +161,11 @@ class LoyaltyController extends Controller
 
     public function updateStaff(Request $r,int $id): JsonResponse
     {
+        $actorMembership=$r->user()->businesses()->where('businesses.id',$this->businessId())->first();
+        $actorRole=$actorMembership?->pivot?->role;
         $user=User::whereHas('businesses',fn($q)=>$q->where('businesses.id',$this->businessId()))
             ->where('is_superadmin',false)->findOrFail($id);
+        abort_if($actorRole==='manager' && $user->role!=='staff',403,'Un encargado solo puede modificar cuentas de empleados.');
         $d=$r->validate([
             'name'=>'sometimes|required|string|max:150',
             'email'=>['sometimes','nullable','email',Rule::unique('users','email')->ignore($user->id)],
@@ -171,6 +174,7 @@ class LoyaltyController extends Controller
             'role'=>['sometimes',Rule::in(['business_admin','manager','staff'])],
             'status'=>['sometimes',Rule::in(['active','inactive'])],
         ]);
+        abort_if($actorRole==='manager' && ($d['role']??'staff')==='business_admin',403,'Solo el administrador de la heladería puede asignar ese rol.');
         return DB::transaction(function()use($r,$user,$d){
             $before=$user->only(array_keys($d));
             $data=collect($d)->except('password')->all();
