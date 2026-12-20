@@ -39,6 +39,30 @@ class LoyaltyController extends Controller
         $program->fill($data);$program->save();$this->audit($r,$id?'program.updated':'program.created',$program,[], $data);
         return response()->json($program->loadCount('rewards'), $id?200:201);
     }
+    public function products(Request $r): JsonResponse
+    {
+        $query=Product::where('business_id',$this->businessId())->orderBy('name');
+        if(!$r->boolean('all'))$query->where('is_active',true);
+        return response()->json($query->get());
+    }
+
+    public function saveProduct(Request $r, ?int $id=null): JsonResponse
+    {
+        $data=$r->validate([
+            'name'=>'required|string|max:150',
+            'sku'=>['nullable','string','max:60',Rule::unique('products','sku')->where(fn($q)=>$q->where('business_id',$this->businessId()))->ignore($id)],
+            'price'=>'required|numeric|min:0',
+            'is_active'=>'sometimes|boolean',
+        ]);
+        $product=$id
+            ? Product::where('business_id',$this->businessId())->findOrFail($id)
+            : new Product(['business_id'=>$this->businessId()]);
+        $before=$id?$product->only(['name','sku','price','is_active']):[];
+        $product->fill($data)->save();
+        $this->audit($r,$id?'product.updated':'product.created',$product,$before,$data);
+        return response()->json($product,$id?200:201);
+    }
+
     public function branches(): JsonResponse {return response()->json(Branch::where('business_id',$this->businessId())->orderBy('name')->get());}
     public function saveBranch(Request $r, ?int $id=null): JsonResponse {
         $data=$r->validate(['name'=>'required|string|max:150','code'=>'required|string|max:30','address'=>'nullable|string|max:255','phone'=>'nullable|string|max:30','status'=>['sometimes',Rule::in(['active','inactive'])]]);
