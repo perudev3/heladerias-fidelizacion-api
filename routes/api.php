@@ -31,6 +31,17 @@ Route::prefix('v1')->group(function (): void {
 
     Route::middleware(['auth:api', 'active'])->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::patch('/auth/profile', function (Request $request) {
+            $user = $request->user();
+            $data = $request->validate([
+                'name' => 'sometimes|required|string|max:150',
+                'email' => ['sometimes','required','email',Rule::unique('users','email')->ignore($user->id)],
+                'password' => 'sometimes|required|string|min:8',
+            ]);
+            if (isset($data['password'])) $data['password'] = Hash::make($data['password']);
+            $user->update($data);
+            return response()->json($user->only(['id','name','email','phone','role','is_superadmin']));
+        });
         Route::get('/me', function (Request $request) {
             return response()->json([
                 'user' => $request->user()->only(['id', 'name', 'email', 'phone', 'role', 'is_superadmin']),
@@ -41,6 +52,12 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::middleware('superadmin')->prefix('admin')->group(function (): void {
+            Route::get('/dashboard', fn () => response()->json([
+                'businesses' => Business::count(),
+                'active_businesses' => Business::where('status', 'active')->count(),
+                'administrators' => User::where('role', 'business_admin')->count(),
+                'customers' => DB::table('customers')->count(),
+            ]));
             Route::get('/businesses', fn () => Business::withCount('branches')->with('branches')->latest()->paginate(30));
             Route::post('/businesses', function (Request $request) {
                 $request->merge(['slug' => Str::slug((string) ($request->input('slug') ?: $request->input('name')))]);
