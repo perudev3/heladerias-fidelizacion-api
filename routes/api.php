@@ -76,16 +76,17 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/redemptions', [LoyaltyController::class, 'redemptions']);
             Route::get('/audit', [LoyaltyController::class, 'auditLogs']);
 
+            Route::get('/programs', [LoyaltyController::class, 'programs']);
+            Route::get('/branches', [LoyaltyController::class, 'branches']);
+            Route::get('/rewards', [LoyaltyController::class, 'rewards']);
+
             Route::middleware('business.role:business_admin,manager')->group(function (): void {
                 Route::get('/profile', [LoyaltyController::class, 'businessProfile']);
                 Route::patch('/profile', [LoyaltyController::class, 'updateBusinessProfile']);
-                Route::get('/programs', [LoyaltyController::class, 'programs']);
                 Route::post('/programs', [LoyaltyController::class, 'saveProgram']);
                 Route::put('/programs/{id}', [LoyaltyController::class, 'saveProgram']);
-                Route::get('/branches', [LoyaltyController::class, 'branches']);
                 Route::post('/branches', [LoyaltyController::class, 'saveBranch']);
                 Route::put('/branches/{id}', [LoyaltyController::class, 'saveBranch']);
-                Route::get('/rewards', [LoyaltyController::class, 'rewards']);
                 Route::post('/rewards', [LoyaltyController::class, 'saveReward']);
                 Route::put('/rewards/{id}', [LoyaltyController::class, 'saveReward']);
                 Route::get('/staff', [LoyaltyController::class, 'staff']);
