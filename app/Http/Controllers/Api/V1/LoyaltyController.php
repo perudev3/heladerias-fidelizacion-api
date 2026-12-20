@@ -205,5 +205,6 @@ class LoyaltyController extends Controller
             return response()->json(['purchase'=>$purchase->fresh(),'cycle'=>$cycle]);
         },3);
     }
-\n    public function auditLogs(): JsonResponse {return response()->json(DB::table('audit_logs')->where('business_id',$this->businessId())->latest()->paginate(50));}
+
+    public function auditLogs(): JsonResponse {return response()->json(DB::table('audit_logs')->where('business_id',$this->businessId())->latest()->paginate(50));}
 }
