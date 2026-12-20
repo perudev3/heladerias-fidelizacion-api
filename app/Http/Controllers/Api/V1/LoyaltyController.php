@@ -138,11 +138,11 @@ class LoyaltyController extends Controller
             $customer=Customer::where('business_id',$this->businessId())->lockForUpdate()->findOrFail($d['customer_id']);
             $reward=Reward::where('business_id',$this->businessId())->where('is_active',true)->lockForUpdate()->findOrFail($d['reward_id']);
             $cycle=LoyaltyCycle::where('business_id',$this->businessId())->where('customer_id',$customer->id)->where('program_id',$reward->program_id)->whereIn('status',['active','completed'])->latest('id')->lockForUpdate()->firstOrFail();
+            abort_if(Redemption::where('business_id',$this->businessId())->where('customer_id',$customer->id)->where('reward_id',$reward->id)->where('cycle_id',$cycle->id)->exists(),409,'Esta recompensa ya fue canjeada en el ciclo actual.');
             abort_if($cycle->stamps<$reward->stamp_cost,422,'El cliente no tiene sellos suficientes.');
             abort_if($reward->stock!==null && $reward->stock<1,409,'Recompensa sin stock.');
             $cycle->decrement('stamps',$reward->stamp_cost);
             if($reward->stock!==null)$reward->decrement('stock');
-            abort_if(Redemption::where('business_id',$this->businessId())->where('customer_id',$customer->id)->where('reward_id',$reward->id)->where('cycle_id',$cycle->id)->exists(),409,'Esta recompensa ya fue canjeada en el ciclo actual.');
             $redemption=Redemption::create(['business_id'=>$this->businessId(),'customer_id'=>$customer->id,'reward_id'=>$reward->id,'cycle_id'=>$cycle->id,'user_id'=>$r->user()->id,'code'=>Str::upper(Str::random(12)),'stamps_spent'=>$reward->stamp_cost,'redeemed_at'=>now()]);
             LoyaltyMovement::create(['business_id'=>$this->businessId(),'customer_id'=>$customer->id,'cycle_id'=>$cycle->id,'user_id'=>$r->user()->id,'type'=>'reward_redeemed','stamps_delta'=>-$reward->stamp_cost,'description'=>'Canje de recompensa: '.$reward->name,'metadata'=>['redemption_id'=>$redemption->id]]);
             $this->audit($r,'reward.redeemed',$redemption,[],['reward_id'=>$reward->id,'stamps_spent'=>$reward->stamp_cost]);
