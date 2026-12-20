@@ -1,8 +1,5 @@
 <?php
+
 return [
- 'twilio'=>[
-  'sid'=>env('TWILIO_ACCOUNT_SID'),
-  'token'=>env('TWILIO_AUTH_TOKEN'),
-  'from'=>env('TWILIO_FROM_NUMBER'),
- ],
+    // No se requieren proveedores externos de SMS para el registro de clientes.
 ];
