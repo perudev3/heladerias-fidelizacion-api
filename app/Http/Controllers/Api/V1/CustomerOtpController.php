@@ -1,13 +1,13 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\V1;
+namespace App\Http\Controllers\Api\V1;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\Business;
-use App\\Models\\Customer;
-use Illuminate\\Http\\{JsonResponse, Request};
-use Illuminate\\Support\\Facades\\{DB, Hash};
-use Illuminate\\Support\\Str;
+use App\Http\Controllers\Controller;
+use App\Models\Business;
+use App\Models\Customer;
+use Illuminate\Http\{JsonResponse, Request};
+use Illuminate\Support\Facades\{DB, Hash};
+use Illuminate\Support\Str;
 
 class CustomerOtpController extends Controller
 {
