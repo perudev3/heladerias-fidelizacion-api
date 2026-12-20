@@ -1,18 +1,18 @@
 <?php
 
-use App\\Http\\Controllers\\Api\\V1\\AuthController;
-use App\\Http\\Controllers\\Api\\V1\\CustomerOtpController;
-use App\\Http\\Controllers\\Api\\V1\\CustomerPortalController;
-use App\\Http\\Controllers\\Api\\V1\\HealthController;
-use App\\Http\\Controllers\\Api\\V1\\LoyaltyController;
-use App\\Models\\Business;
-use App\\Models\\User;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Facades\\Route;
-use Illuminate\\Support\\Str;
-use Illuminate\\Validation\\Rule;
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CustomerOtpController;
+use App\Http\Controllers\Api\V1\CustomerPortalController;
+use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\LoyaltyController;
+use App\Models\Business;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 Route::prefix('v1')->group(function (): void {
     Route::get('/health', HealthController::class);
