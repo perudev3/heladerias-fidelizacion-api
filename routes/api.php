@@ -1,22 +1,32 @@
 <?php
 
-use App\Http\Controllers\Api\V1\AuthController;
-use App\Http\Controllers\Api\V1\CustomerOtpController;
-use App\Http\Controllers\Api\V1\HealthController;
-use App\Http\Controllers\Api\V1\LoyaltyController;
-use App\Models\Business;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use App\\Http\\Controllers\\Api\\V1\\AuthController;
+use App\\Http\\Controllers\\Api\\V1\\CustomerOtpController;
+use App\\Http\\Controllers\\Api\\V1\\CustomerPortalController;
+use App\\Http\\Controllers\\Api\\V1\\HealthController;
+use App\\Http\\Controllers\\Api\\V1\\LoyaltyController;
+use App\\Models\\Business;
+use App\\Models\\User;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Hash;
+use Illuminate\\Support\\Facades\\Route;
+use Illuminate\\Support\\Str;
+use Illuminate\\Validation\\Rule;
 
 Route::prefix('v1')->group(function (): void {
     Route::get('/health', HealthController::class);
+
+    Route::get('/public/{slug}', [CustomerPortalController::class, 'business']);
     Route::middleware('throttle:auth')->prefix('public/{slug}')->group(function (): void {
         Route::post('/otp/request', [CustomerOtpController::class, 'requestCode']);
         Route::post('/otp/verify', [CustomerOtpController::class, 'verifyCode']);
     });
+    Route::middleware(['customer.session'])->prefix('customer')->group(function (): void {
+        Route::get('/me', [CustomerPortalController::class, 'dashboard']);
+        Route::post('/logout', [CustomerPortalController::class, 'logout']);
+    });
+
     Route::middleware('throttle:auth')->post('/auth/login', [AuthController::class, 'login']);
 
     Route::middleware(['auth:api', 'active'])->group(function (): void {
@@ -31,11 +41,9 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::middleware('superadmin')->prefix('admin')->group(function (): void {
-            Route::get('/businesses', fn () => Business::withCount('branches')->latest()->paginate(30));
+            Route::get('/businesses', fn () => Business::withCount('branches')->with('branches')->latest()->paginate(30));
             Route::post('/businesses', function (Request $request) {
-                $request->merge([
-                    'slug' => Str::slug((string) ($request->input('slug') ?: $request->input('name'))),
-                ]);
+                $request->merge(['slug' => Str::slug((string) ($request->input('slug') ?: $request->input('name')))]);
                 $data = $request->validate([
                     'name' => 'required|string|max:150',
                     'slug' => 'required|string|max:150|alpha_dash|unique:businesses,slug',
@@ -44,23 +52,74 @@ Route::prefix('v1')->group(function (): void {
                     'legal_name' => 'nullable|string|max:190',
                     'tax_id' => 'nullable|string|max:30',
                     'branch_name' => 'required|string|max:150',
+                    'admin_name' => 'required|string|max:150',
+                    'admin_email' => 'required|email|unique:users,email',
+                    'admin_phone' => 'nullable|string|max:30|unique:users,phone',
+                    'admin_password' => 'required|string|min:8|max:255',
                 ]);
                 return DB::transaction(function () use ($data) {
-                    $business = Business::create(collect($data)->except('branch_name')->all());
+                    $business = Business::create(collect($data)->only(['name','slug','email','phone','legal_name','tax_id'])->all());
                     $business->branches()->create(['name' => $data['branch_name'], 'code' => 'PRINCIPAL']);
-                    return response()->json($business->load('branches'), 201);
+                    $admin = User::create([
+                        'name' => $data['admin_name'], 'email' => $data['admin_email'],
+                        'phone' => $data['admin_phone'] ?? null, 'password' => Hash::make($data['admin_password']),
+                        'role' => 'business_admin', 'status' => 'active',
+                    ]);
+                    $admin->businesses()->attach($business->id, ['role' => 'business_admin', 'status' => 'active']);
+                    return response()->json([
+                        'business' => $business->load('branches'),
+                        'administrator' => $admin->only(['id','name','email','phone','role','status']),
+                    ], 201);
                 });
             });
-            Route::get('/businesses/{business}', fn (Business $business) => response()->json($business->load('branches')));
+            Route::get('/businesses/{business}', fn (Business $business) => response()->json($business->load('branches','users')));
             Route::patch('/businesses/{business}', function (Request $request, Business $business) {
                 $data = $request->validate([
-                    'name' => 'sometimes|string|max:150',
-                    'email' => 'nullable|email',
-                    'phone' => 'nullable|string|max:30',
-                    'status' => ['sometimes', Rule::in(['active', 'inactive'])],
+                    'name' => 'sometimes|string|max:150', 'email' => 'nullable|email',
+                    'phone' => 'nullable|string|max:30', 'status' => ['sometimes', Rule::in(['active','inactive'])],
                 ]);
                 $business->update($data);
                 return response()->json($business);
+            });
+
+            Route::get('/administrators', function () {
+                return User::whereHas('businesses', fn ($q) => $q->wherePivot('role', 'business_admin'))
+                    ->with(['businesses' => fn ($q) => $q->select('businesses.id','businesses.name','businesses.slug')])
+                    ->get()->map(fn ($u) => [
+                        'id'=>$u->id,'name'=>$u->name,'email'=>$u->email,'phone'=>$u->phone,
+                        'status'=>$u->status,'businesses'=>$u->businesses,
+                    ]);
+            });
+            Route::post('/administrators', function (Request $request) {
+                $d = $request->validate([
+                    'business_id'=>'required|exists:businesses,id','name'=>'required|string|max:150',
+                    'email'=>'required|email|unique:users,email','phone'=>'nullable|string|max:30|unique:users,phone',
+                    'password'=>'required|string|min:8','status'=>['sometimes',Rule::in(['active','inactive'])],
+                ]);
+                return DB::transaction(function () use ($d) {
+                    $u=User::create(['name'=>$d['name'],'email'=>$d['email'],'phone'=>$d['phone']??null,
+                        'password'=>Hash::make($d['password']),'role'=>'business_admin','status'=>$d['status']??'active']);
+                    $u->businesses()->attach($d['business_id'],['role'=>'business_admin','status'=>'active']);
+                    return response()->json($u->only(['id','name','email','phone','role','status']),201);
+                });
+            });
+            Route::patch('/administrators/{user}', function (Request $request, User $user) {
+                abort_if($user->is_superadmin,403,'No se puede modificar una cuenta superadministradora desde este módulo.');
+                $d=$request->validate([
+                    'name'=>'sometimes|required|string|max:150','email'=>['sometimes','required','email',Rule::unique('users','email')->ignore($user->id)],
+                    'phone'=>['sometimes','nullable','string','max:30',Rule::unique('users','phone')->ignore($user->id)],
+                    'password'=>'sometimes|required|string|min:8','status'=>['sometimes',Rule::in(['active','inactive'])],
+                    'business_id'=>'sometimes|required|exists:businesses,id',
+                ]);
+                return DB::transaction(function () use ($d,$user) {
+                    $data=collect($d)->only(['name','email','phone','status'])->all();
+                    if(isset($d['password']))$data['password']=Hash::make($d['password']);
+                    $user->update($data);
+                    if(isset($d['business_id'])){
+                        $user->businesses()->sync([$d['business_id']=>['role'=>'business_admin','status'=>'active']]);
+                    }
+                    return response()->json($user->only(['id','name','email','phone','role','status']));
+                });
             });
         });
 
@@ -79,7 +138,6 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/redemptions', [LoyaltyController::class, 'redeem']);
             Route::get('/redemptions', [LoyaltyController::class, 'redemptions']);
             Route::get('/audit', [LoyaltyController::class, 'auditLogs']);
-
             Route::get('/programs', [LoyaltyController::class, 'programs']);
             Route::get('/branches', [LoyaltyController::class, 'branches']);
             Route::get('/rewards', [LoyaltyController::class, 'rewards']);
@@ -94,6 +152,7 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('/rewards', [LoyaltyController::class, 'saveReward']);
                 Route::put('/rewards/{id}', [LoyaltyController::class, 'saveReward']);
                 Route::get('/staff', [LoyaltyController::class, 'staff']);
+                Route::put('/staff/{id}', [LoyaltyController::class, 'updateStaff']);
             });
             Route::middleware('business.role:business_admin')->group(function (): void {
                 Route::post('/staff', [LoyaltyController::class, 'createStaff']);
