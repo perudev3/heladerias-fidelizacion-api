@@ -206,12 +206,16 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/redemptions', [LoyaltyController::class, 'redemptions']);
             Route::middleware('business.role:business_admin,manager')->get('/audit', [LoyaltyController::class, 'auditLogs']);
             Route::get('/programs', [LoyaltyController::class, 'programs']);
+            Route::get('/products', [LoyaltyController::class, 'products']);
             Route::get('/branches', [LoyaltyController::class, 'branches']);
             Route::get('/rewards', [LoyaltyController::class, 'rewards']);
 
             Route::middleware('business.role:business_admin,manager')->group(function (): void {
                 Route::get('/profile', [LoyaltyController::class, 'businessProfile']);
                 Route::patch('/profile', [LoyaltyController::class, 'updateBusinessProfile']);
+                Route::get('/products/manage', [LoyaltyController::class, 'products']);
+                Route::post('/products', [LoyaltyController::class, 'saveProduct']);
+                Route::put('/products/{id}', [LoyaltyController::class, 'saveProduct']);
                 Route::post('/programs', [LoyaltyController::class, 'saveProgram']);
                 Route::put('/programs/{id}', [LoyaltyController::class, 'saveProgram']);
                 Route::post('/branches', [LoyaltyController::class, 'saveBranch']);
