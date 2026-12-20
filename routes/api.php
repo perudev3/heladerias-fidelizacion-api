@@ -58,7 +58,9 @@ Route::prefix('v1')->group(function (): void {
                 'administrators' => User::where('role', 'business_admin')->count(),
                 'customers' => DB::table('customers')->count(),
             ]));
-            Route::get('/businesses', fn () => Business::withCount('branches')->with('branches')->latest()->paginate(30));
+            Route::get('/businesses', fn () => Business::withCount('branches')
+                ->with(['branches', 'users' => fn ($q) => $q->where('business_user.role', 'business_admin')->select('users.id','users.name','users.email','users.phone','users.status')])
+                ->latest()->paginate(30));
             Route::post('/businesses', function (Request $request) {
                 $request->merge(['slug' => Str::slug((string) ($request->input('slug') ?: $request->input('name')))]);
                 $data = $request->validate([
@@ -92,15 +94,48 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/businesses/{business}', fn (Business $business) => response()->json($business->load('branches','users')));
             Route::patch('/businesses/{business}', function (Request $request, Business $business) {
                 $data = $request->validate([
-                    'name' => 'sometimes|string|max:150', 'email' => 'nullable|email',
-                    'phone' => 'nullable|string|max:30', 'status' => ['sometimes', Rule::in(['active','inactive'])],
+                    'name' => 'sometimes|required|string|max:150',
+                    'slug' => ['sometimes','required','string','max:150','alpha_dash',Rule::unique('businesses','slug')->ignore($business->id)],
+                    'legal_name' => 'sometimes|nullable|string|max:190',
+                    'tax_id' => 'sometimes|nullable|string|max:30',
+                    'email' => 'sometimes|nullable|email|max:190',
+                    'phone' => 'sometimes|nullable|string|max:30',
+                    'status' => ['sometimes', Rule::in(['active','inactive'])],
+                    'branch_name' => 'sometimes|required|string|max:150',
+                    'admin_name' => 'sometimes|required|string|max:150',
+                    'admin_email' => ['sometimes','required','email','max:190',Rule::unique('users','email')->whereNotNull('id')],
+                    'admin_phone' => 'sometimes|nullable|string|max:30',
+                    'admin_password' => 'sometimes|nullable|string|min:8|max:255',
                 ]);
-                $business->update($data);
-                return response()->json($business);
+                return DB::transaction(function () use ($data, $business) {
+                    $businessData = collect($data)->only(['name','slug','legal_name','tax_id','email','phone','status'])->all();
+                    $business->update($businessData);
+                    if (isset($data['branch_name'])) {
+                        $branch = $business->branches()->where('code', 'PRINCIPAL')->first();
+                        if ($branch) $branch->update(['name' => $data['branch_name']]);
+                        else $business->branches()->create(['name' => $data['branch_name'], 'code' => 'PRINCIPAL']);
+                    }
+                    $admin = $business->users()->wherePivot('role', 'business_admin')->first();
+                    if ($admin && (isset($data['admin_name']) || isset($data['admin_email']) || array_key_exists('admin_phone', $data) || !empty($data['admin_password']))) {
+                        $adminData = [];
+                        if (isset($data['admin_name'])) $adminData['name'] = $data['admin_name'];
+                        if (isset($data['admin_email'])) {
+                            validator(['email' => $data['admin_email']], ['email' => ['required','email',Rule::unique('users','email')->ignore($admin->id)]])->validate();
+                            $adminData['email'] = $data['admin_email'];
+                        }
+                        if (array_key_exists('admin_phone', $data)) {
+                            validator(['phone' => $data['admin_phone']], ['phone' => ['nullable','string','max:30',Rule::unique('users','phone')->ignore($admin->id)]])->validate();
+                            $adminData['phone'] = $data['admin_phone'];
+                        }
+                        if (!empty($data['admin_password'])) $adminData['password'] = Hash::make($data['admin_password']);
+                        if ($adminData) $admin->update($adminData);
+                    }
+                    return response()->json($business->load(['branches', 'users']));
+                });
             });
 
             Route::get('/administrators', function () {
-                return User::whereHas('businesses', fn ($q) => $q->wherePivot('role', 'business_admin'))
+                return User::whereHas('businesses', fn ($q) => $q->where('business_user.role', 'business_admin'))
                     ->with(['businesses' => fn ($q) => $q->select('businesses.id','businesses.name','businesses.slug')])
                     ->get()->map(fn ($u) => [
                         'id'=>$u->id,'name'=>$u->name,'email'=>$u->email,'phone'=>$u->phone,
