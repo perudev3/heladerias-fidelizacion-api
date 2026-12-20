@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Http\\Middleware;
+namespace App\Http\Middleware;
 
 use Closure;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Symfony\\Component\\HttpFoundation\\Response;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 class EnsureCustomerSession
 {
@@ -22,7 +22,7 @@ class EnsureCustomerSession
 
         abort_unless($session, 401, 'La sesión de cliente venció. Ingresa nuevamente.');
 
-        $customer = \\App\\Models\\Customer::query()
+        $customer = \App\Models\Customer::query()
             ->where('business_id', $session->business_id)
             ->where('status', 'active')
             ->find($session->customer_id);
