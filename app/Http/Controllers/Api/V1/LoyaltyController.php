@@ -111,11 +111,12 @@ class LoyaltyController extends Controller
             $cycle=LoyaltyCycle::where('business_id',$this->businessId())->where('customer_id',$customer->id)->where('program_id',$program->id)->where('status','active')->lockForUpdate()->first();
             abort_unless($cycle,409,'El cliente no tiene un ciclo activo para este programa.');
             $eligible=(float)($d['eligible_amount']??$d['amount']);
+            $remainderBefore=(float)$cycle->remainder_amount;
             $unit=(float)$program->amount_per_stamp;
             $total=round((float)$cycle->remainder_amount+$eligible,2);
             $stamps=(int)floor(($total+0.00001)/$unit);
             $remainder=round($total-($stamps*$unit),2);
-            $purchase=Purchase::create(['business_id'=>$this->businessId(),'branch_id'=>$branch->id,'customer_id'=>$customer->id,'program_id'=>$program->id,'user_id'=>$r->user()->id,'idempotency_key'=>$d['idempotency_key'],'amount'=>$d['amount'],'eligible_amount'=>$eligible,'stamps_awarded'=>$stamps,'details'=>$d['details']??null]);
+            $purchase=Purchase::create(['business_id'=>$this->businessId(),'branch_id'=>$branch->id,'customer_id'=>$customer->id,'program_id'=>$program->id,'user_id'=>$r->user()->id,'idempotency_key'=>$d['idempotency_key'],'amount'=>$d['amount'],'eligible_amount'=>$eligible,'stamps_awarded'=>$stamps,'details'=>array_merge($d['details']??[],['calculation'=>['remainder_before'=>$remainderBefore,'remainder_after'=>$remainder]])]);
             $cycle->remainder_amount=$remainder;$cycle->stamps+=$stamps;
             if($cycle->stamps >= $program->stamps_per_reward){$cycle->status='completed';$cycle->completed_at=now();}
             $cycle->save();
@@ -141,6 +142,7 @@ class LoyaltyController extends Controller
             abort_if($reward->stock!==null && $reward->stock<1,409,'Recompensa sin stock.');
             $cycle->decrement('stamps',$reward->stamp_cost);
             if($reward->stock!==null)$reward->decrement('stock');
+            abort_if(Redemption::where('business_id',$this->businessId())->where('customer_id',$customer->id)->where('reward_id',$reward->id)->where('cycle_id',$cycle->id)->exists(),409,'Esta recompensa ya fue canjeada en el ciclo actual.');
             $redemption=Redemption::create(['business_id'=>$this->businessId(),'customer_id'=>$customer->id,'reward_id'=>$reward->id,'cycle_id'=>$cycle->id,'user_id'=>$r->user()->id,'code'=>Str::upper(Str::random(12)),'stamps_spent'=>$reward->stamp_cost,'redeemed_at'=>now()]);
             LoyaltyMovement::create(['business_id'=>$this->businessId(),'customer_id'=>$customer->id,'cycle_id'=>$cycle->id,'user_id'=>$r->user()->id,'type'=>'reward_redeemed','stamps_delta'=>-$reward->stamp_cost,'description'=>'Canje de recompensa: '.$reward->name,'metadata'=>['redemption_id'=>$redemption->id]]);
             $this->audit($r,'reward.redeemed',$redemption,[],['reward_id'=>$reward->id,'stamps_spent'=>$reward->stamp_cost]);
@@ -155,6 +157,32 @@ class LoyaltyController extends Controller
         $u=User::create(['name'=>$d['name'],'email'=>$d['email']??null,'phone'=>$d['phone']??null,'password'=>Hash::make($d['password']),'role'=>$d['role'],'status'=>'active']);
         $u->businesses()->attach($this->businessId(),['role'=>$d['role'],'status'=>'active']);
         $this->audit($r,'staff.created',$u,[],['name'=>$u->name,'role'=>$u->role]);return response()->json($u->only('id','name','email','phone','role','status'),201);
+    }
+
+    public function updateStaff(Request $r,int $id): JsonResponse
+    {
+        $user=User::whereHas('businesses',fn($q)=>$q->where('businesses.id',$this->businessId()))
+            ->where('is_superadmin',false)->findOrFail($id);
+        $d=$r->validate([
+            'name'=>'sometimes|required|string|max:150',
+            'email'=>['sometimes','nullable','email',Rule::unique('users','email')->ignore($user->id)],
+            'phone'=>['sometimes','nullable','string','max:30',Rule::unique('users','phone')->ignore($user->id)],
+            'password'=>'sometimes|required|string|min:8',
+            'role'=>['sometimes',Rule::in(['business_admin','manager','staff'])],
+            'status'=>['sometimes',Rule::in(['active','inactive'])],
+        ]);
+        return DB::transaction(function()use($r,$user,$d){
+            $before=$user->only(array_keys($d));
+            $data=collect($d)->except('password')->all();
+            if(isset($d['password']))$data['password']=Hash::make($d['password']);
+            $user->update($data);
+            $user->businesses()->updateExistingPivot($this->businessId(),[
+                'role'=>$d['role']??$user->role,
+                'status'=>$d['status']??'active',
+            ]);
+            $this->audit($r,'staff.updated',$user,$before,$user->only(['name','email','phone','role','status']));
+            return response()->json($user->only(['id','name','email','phone','role','status']));
+        });
     }
 
     public function businessProfile(): JsonResponse
