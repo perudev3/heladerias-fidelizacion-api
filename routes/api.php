@@ -143,18 +143,18 @@ Route::prefix('v1')->group(function (): void {
         Route::middleware('business')->prefix('business')->group(function (): void {
             Route::get('/dashboard', [LoyaltyController::class, 'dashboard']);
             Route::get('/customers', [LoyaltyController::class, 'customers']);
-            Route::post('/customers', [LoyaltyController::class, 'createCustomer']);
+            Route::middleware('business.role:business_admin,manager')->post('/customers', [LoyaltyController::class, 'createCustomer']);
             Route::get('/customers/{id}', [LoyaltyController::class, 'customerDetail']);
-            Route::put('/customers/{id}', [LoyaltyController::class, 'updateCustomer']);
-            Route::post('/customers/{id}/qr', [LoyaltyController::class, 'issueQr']);
+            Route::middleware('business.role:business_admin,manager')->put('/customers/{id}', [LoyaltyController::class, 'updateCustomer']);
+            Route::middleware('business.role:business_admin,manager')->post('/customers/{id}/qr', [LoyaltyController::class, 'issueQr']);
             Route::get('/customers/{id}/cycles', [LoyaltyController::class, 'customerCycles']);
-            Route::post('/customers/{id}/cycles/activate', [LoyaltyController::class, 'activateCycle']);
+            Route::middleware('business.role:business_admin,manager')->post('/customers/{id}/cycles/activate', [LoyaltyController::class, 'activateCycle']);
             Route::post('/qr/scan', [LoyaltyController::class, 'scanQr']);
             Route::get('/purchases', [LoyaltyController::class, 'purchases']);
             Route::post('/purchases', [LoyaltyController::class, 'createPurchase']);
             Route::post('/redemptions', [LoyaltyController::class, 'redeem']);
             Route::get('/redemptions', [LoyaltyController::class, 'redemptions']);
-            Route::get('/audit', [LoyaltyController::class, 'auditLogs']);
+            Route::middleware('business.role:business_admin,manager')->get('/audit', [LoyaltyController::class, 'auditLogs']);
             Route::get('/programs', [LoyaltyController::class, 'programs']);
             Route::get('/branches', [LoyaltyController::class, 'branches']);
             Route::get('/rewards', [LoyaltyController::class, 'rewards']);
