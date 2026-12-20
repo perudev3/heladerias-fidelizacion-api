@@ -32,6 +32,9 @@ Route::prefix('v1')->group(function (): void {
         Route::middleware('superadmin')->prefix('admin')->group(function (): void {
             Route::get('/businesses', fn () => Business::withCount('branches')->latest()->paginate(30));
             Route::post('/businesses', function (Request $request) {
+                $request->merge([
+                    'slug' => Str::slug((string) ($request->input('slug') ?: $request->input('name'))),
+                ]);
                 $data = $request->validate([
                     'name' => 'required|string|max:150',
                     'slug' => 'required|string|max:150|alpha_dash|unique:businesses,slug',
