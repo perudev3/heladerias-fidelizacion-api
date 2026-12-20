@@ -21,7 +21,7 @@ class CustomerPortalController extends Controller
         $business = Business::query()->where('slug', $slug)->where('status', 'active')->firstOrFail();
 
         return response()->json([
-            'business' => $business->only(['id', 'name', 'slug', 'settings']),
+            'business' => $business->only(['id', 'name', 'slug']),
             'programs' => DB::table('loyalty_programs')
                 ->where('business_id', $business->id)
                 ->where('is_active', true)
