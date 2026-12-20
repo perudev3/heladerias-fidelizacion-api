@@ -43,7 +43,7 @@ class LoyaltyController extends Controller
         return response()->json($q->paginate(min(max((int)$r->query('per_page',20),1),100)));
     }
     public function createCustomer(Request $r): JsonResponse {
-        $data=$r->validate(['name'=>'required|string|max:150','phone'=>'required|string|max:30','email'=>'nullable|email|max:190','birth_date'=>'nullable|date']);
+        $data=$r->validate(['name'=>'required|string|max:150','phone'=>['required','string','max:30',Rule::unique('customers','phone')->where('business_id',$this->businessId())],'email'=>'nullable|email|max:190','birth_date'=>'nullable|date']);
         $customer=Customer::create(['business_id'=>$this->businessId(),...$data]);
         $plain=Str::random(48);DB::table('customer_qr_tokens')->insert(['business_id'=>$this->businessId(),'customer_id'=>$customer->id,'token_hash'=>hash('sha256',$plain),'created_at'=>now(),'updated_at'=>now()]);
         $this->audit($r,'customer.created',$customer,[],$data);

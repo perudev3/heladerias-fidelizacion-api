@@ -72,8 +72,6 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/qr/scan', [LoyaltyController::class, 'scanQr']);
             Route::get('/purchases', [LoyaltyController::class, 'purchases']);
             Route::post('/purchases', [LoyaltyController::class, 'createPurchase']);
-            Route::post('/purchases/{id}/reverse', [LoyaltyController::class, 'reversePurchase']);
-            Route::post('/cycles/{id}/adjust', [LoyaltyController::class, 'adjustCycle']);
             Route::post('/redemptions', [LoyaltyController::class, 'redeem']);
             Route::get('/redemptions', [LoyaltyController::class, 'redemptions']);
             Route::get('/audit', [LoyaltyController::class, 'auditLogs']);
@@ -91,7 +89,11 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('/rewards', [LoyaltyController::class, 'saveReward']);
                 Route::put('/rewards/{id}', [LoyaltyController::class, 'saveReward']);
                 Route::get('/staff', [LoyaltyController::class, 'staff']);
+            });
+            Route::middleware('business.role:business_admin')->group(function (): void {
                 Route::post('/staff', [LoyaltyController::class, 'createStaff']);
+                Route::post('/purchases/{id}/reverse', [LoyaltyController::class, 'reversePurchase']);
+                Route::post('/cycles/{id}/adjust', [LoyaltyController::class, 'adjustCycle']);
             });
         });
     });
