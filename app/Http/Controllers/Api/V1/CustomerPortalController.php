@@ -46,7 +46,7 @@ class CustomerPortalController extends Controller
             'business' => $business->only(['name', 'slug']),
             'customer' => $customer->only(['id', 'name', 'phone', 'email']),
             'cycles' => $cycles,
-            'purchases' => Purchase::with('branch:id,name', 'program:id,name')
+            'purchases' => Purchase::with(['branch:id,name', 'program:id,name'])
                 ->where('business_id', $customer->business_id)
                 ->where('customer_id', $customer->id)->latest()->limit(30)->get(),
             'movements' => DB::table('loyalty_movements')
