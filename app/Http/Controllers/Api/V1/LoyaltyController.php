@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\{Business,Branch,Customer,LoyaltyProgram,LoyaltyCycle,LoyaltyMovement,Purchase,Reward,Redemption,User};
+use App\Models\{Business,Branch,Customer,LoyaltyProgram,LoyaltyCycle,LoyaltyMovement,Purchase,Reward,Redemption,User,Product};
 use Illuminate\Http\{JsonResponse,Request};
 use Illuminate\Support\Facades\{DB,Hash};
 use Illuminate\Support\Str;
@@ -27,10 +27,17 @@ class LoyaltyController extends Controller
     }
     public function programs(): JsonResponse {return response()->json(LoyaltyProgram::where('business_id',$this->businessId())->withCount('rewards')->latest()->get());}
     public function saveProgram(Request $r, ?int $id=null): JsonResponse {
-        $data=$r->validate(['name'=>'required|string|max:150','description'=>'nullable|string','earning_type'=>['required',Rule::in(['amount','purchase'])],'amount_per_stamp'=>'required|numeric|min:0.01','stamps_per_reward'=>'required|integer|min:1|max:1000','rules'=>'nullable|array','is_active'=>'sometimes|boolean']);
+        $data=$r->validate(['name'=>'required|string|max:150','description'=>'nullable|string','earning_type'=>['required',Rule::in(['amount','purchase','product'])],'amount_per_stamp'=>'required|numeric|min:0.01','stamps_per_reward'=>'required|integer|min:1|max:1000','rules'=>'nullable|array','rules.product_ids'=>'sometimes|array','rules.product_ids.*'=>'integer','is_active'=>'sometimes|boolean']);
+        $productIds=array_values(array_unique(array_map('intval',$data['rules']['product_ids']??[])));
+        if(($data['earning_type']??'')==='product'){
+            abort_if(!$productIds,422,'Selecciona al menos un producto para este programa.');
+            $valid=Product::where('business_id',$this->businessId())->where('is_active',true)->whereIn('id',$productIds)->count();
+            abort_unless($valid===count($productIds),422,'Uno o más productos no pertenecen a esta heladería o están inactivos.');
+        }
+        if(isset($data['rules']))$data['rules']['product_ids']=$productIds;
         $program=$id ? LoyaltyProgram::where('business_id',$this->businessId())->findOrFail($id) : new LoyaltyProgram(['business_id'=>$this->businessId()]);
         $program->fill($data);$program->save();$this->audit($r,$id?'program.updated':'program.created',$program,[], $data);
-        return response()->json($program, $id?200:201);
+        return response()->json($program->loadCount('rewards'), $id?200:201);
     }
     public function branches(): JsonResponse {return response()->json(Branch::where('business_id',$this->businessId())->orderBy('name')->get());}
     public function saveBranch(Request $r, ?int $id=null): JsonResponse {
@@ -111,12 +118,30 @@ class LoyaltyController extends Controller
             $cycle=LoyaltyCycle::where('business_id',$this->businessId())->where('customer_id',$customer->id)->where('program_id',$program->id)->where('status','active')->lockForUpdate()->first();
             abort_unless($cycle,409,'El cliente no tiene un ciclo activo para este programa.');
             $eligible=(float)($d['eligible_amount']??$d['amount']);
+            $details=$d['details']??[];
+            if($program->earning_type==='product'){
+                $items=$details['items']??[];
+                abort_if(!$items,422,'Agrega al menos un producto a la compra.');
+                $allowed=array_map('intval',$program->rules['product_ids']??[]);
+                $quantities=[];
+                foreach($items as $item){
+                    $productId=(int)($item['product_id']??0);$quantity=(int)($item['quantity']??0);
+                    abort_if(!$productId||$quantity<1,422,'Revisa los productos y sus cantidades.');
+                    abort_unless(in_array($productId,$allowed,true),422,'El programa no acumula sellos por uno de los productos seleccionados.');
+                    $quantities[$productId]=($quantities[$productId]??0)+$quantity;
+                }
+                $catalog=Product::where('business_id',$this->businessId())->where('is_active',true)->whereIn('id',array_keys($quantities))->get()->keyBy('id');
+                abort_unless($catalog->count()===count($quantities),422,'Uno o más productos ya no están disponibles.');
+                $eligible=0;
+                foreach($quantities as $productId=>$quantity)$eligible+=(float)$catalog[$productId]->price*$quantity;
+                $details['items']=array_map(fn($item)=>['product_id'=>(int)$item['product_id'],'quantity'=>(int)$item['quantity'],'name'=>$catalog[(int)$item['product_id']]->name,'unit_price'=>(float)$catalog[(int)$item['product_id']]->price],$items);
+            }
             $remainderBefore=(float)$cycle->remainder_amount;
             $unit=(float)$program->amount_per_stamp;
             $total=round((float)$cycle->remainder_amount+$eligible,2);
             $stamps=(int)floor(($total+0.00001)/$unit);
             $remainder=round($total-($stamps*$unit),2);
-            $purchase=Purchase::create(['business_id'=>$this->businessId(),'branch_id'=>$branch->id,'customer_id'=>$customer->id,'program_id'=>$program->id,'user_id'=>$r->user()->id,'idempotency_key'=>$d['idempotency_key'],'amount'=>$d['amount'],'eligible_amount'=>$eligible,'stamps_awarded'=>$stamps,'details'=>array_merge($d['details']??[],['calculation'=>['remainder_before'=>$remainderBefore,'remainder_after'=>$remainder]])]);
+            $purchase=Purchase::create(['business_id'=>$this->businessId(),'branch_id'=>$branch->id,'customer_id'=>$customer->id,'program_id'=>$program->id,'user_id'=>$r->user()->id,'idempotency_key'=>$d['idempotency_key'],'amount'=>$d['amount'],'eligible_amount'=>$eligible,'stamps_awarded'=>$stamps,'details'=>array_merge($details,['calculation'=>['remainder_before'=>$remainderBefore,'remainder_after'=>$remainder]])]);
             $cycle->remainder_amount=$remainder;$cycle->stamps+=$stamps;
             if($cycle->stamps >= $program->stamps_per_reward){$cycle->status='completed';$cycle->completed_at=now();}
             $cycle->save();
@@ -150,7 +175,7 @@ class LoyaltyController extends Controller
         },3);
     }
     public function redemptions(): JsonResponse {return response()->json(Redemption::with(['customer:id,name,phone','reward:id,name'])->where('business_id',$this->businessId())->latest()->paginate(30));}
-    public function staff(): JsonResponse {return response()->json(User::whereHas('businesses',fn($q)=>$q->where('businesses.id',$this->businessId())->wherePivot('status','active'))->select('id','name','email','phone','role','status')->get());}
+    public function staff(): JsonResponse {return response()->json(User::whereHas('businesses',fn($q)=>$q->where('businesses.id',$this->businessId())->where('business_user.status','active'))->select('id','name','email','phone','role','status')->orderBy('name')->get());}
     public function createStaff(Request $r): JsonResponse {
         $d=$r->validate(['name'=>'required|string|max:150','email'=>'nullable|email|unique:users,email','phone'=>'nullable|string|max:30|unique:users,phone','password'=>'required|string|min:8','role'=>['required',Rule::in(['business_admin','manager','staff'])]]);
         abort_unless(!empty($d['email'])||!empty($d['phone']),422,'Se requiere correo o teléfono.');
@@ -163,7 +188,7 @@ class LoyaltyController extends Controller
     {
         $actorMembership=$r->user()->businesses()->where('businesses.id',$this->businessId())->first();
         $actorRole=$actorMembership?->pivot?->role;
-        $user=User::whereHas('businesses',fn($q)=>$q->where('businesses.id',$this->businessId()))
+        $user=User::whereHas('businesses',fn($q)=>$q->where('businesses.id',$this->businessId())->where('business_user.status','active'))
             ->where('is_superadmin',false)->findOrFail($id);
         abort_if($actorRole==='manager' && $user->role!=='staff',403,'Un encargado solo puede modificar cuentas de empleados.');
         $d=$r->validate([
